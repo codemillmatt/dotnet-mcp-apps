@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "package-health": {
+      "type": "local",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/PackageHealth.Mcp"],
+      "tools": ["*"]
+    }
+  }
+}

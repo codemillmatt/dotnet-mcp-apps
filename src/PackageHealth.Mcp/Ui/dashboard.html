@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Package health</title>
+<style>
+  /* ---------------------------------------------------------------
+     1. THEME
+     The host sends its own CSS variables (colors, fonts, radius).
+     These are only fallbacks for hosts that don't send them.
+     light-dark() picks a value from the current color-scheme.
+     --------------------------------------------------------------- */
+  :root {
+    color-scheme: light dark;
+    --color-background-primary: light-dark(#ffffff, #0d1117);
+    --color-background-secondary: light-dark(#f6f8fa, #151b23);
+    --color-text-primary: light-dark(#1f2328, #f0f6fc);
+    --color-text-secondary: light-dark(#59636e, #9198a1);
+    --color-text-danger: light-dark(#d1242f, #ff7b72);
+    --color-text-warning: light-dark(#9a6700, #d29922);
+    --color-text-success: light-dark(#1a7f37, #3fb950);
+    --color-background-danger: light-dark(#ffebe9, #3d1214);
+    --color-background-warning: light-dark(#fff8c5, #3a2b05);
+    --color-background-success: light-dark(#dafbe1, #0f2d1a);
+    --color-border-primary: light-dark(#d1d9e0, #3d444d);
+    --color-ring-primary: light-dark(#0969da, #4493f8);
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --font-text-sm-size: 0.8125rem;
+    --font-text-md-size: 0.875rem;
+    --font-heading-sm-size: 1rem;
+    --border-radius-sm: 6px;
+    --border-radius-md: 8px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: var(--font-sans);
+    font-size: var(--font-text-md-size);
+    line-height: 1.5;
+    color: var(--color-text-primary);
+    background: var(--color-background-primary);
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+  }
+  h1 { margin: 0; font-size: var(--font-heading-sm-size); font-weight: 600; }
+  .path {
+    margin: 2px 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--font-text-sm-size);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  /* Summary strip: framework support + package counts. */
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-radius: var(--border-radius-md);
+    background: var(--color-background-secondary);
+    font-size: var(--font-text-sm-size);
+  }
+  .summary div { display: flex; gap: 6px; align-items: baseline; }
+  .summary dt { color: var(--color-text-secondary); }
+  .summary dd { margin: 0; font-weight: 600; }
+
+  /* Package table. */
+  table { width: 100%; border-collapse: collapse; font-size: var(--font-text-sm-size); }
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    padding: 0 8px 6px;
+    border-bottom: 1px solid var(--color-border-primary);
+  }
+  td {
+    padding: 8px;
+    border-bottom: 1px solid var(--color-border-primary);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: 0; }
+  th:first-child, td:first-child { padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; text-align: right; }
+  .version { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .package { font-weight: 600; }
+
+  /* Status pills. Color always comes with a word, never color alone. */
+  .pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .pill.ok { color: var(--color-text-success); background: var(--color-background-success); }
+  .pill.warn { color: var(--color-text-warning); background: var(--color-background-warning); }
+  .pill.danger { color: var(--color-text-danger); background: var(--color-background-danger); }
+  .major { margin-left: 6px; font-size: 0.75rem; color: var(--color-text-warning); }
+  .bad { color: var(--color-text-danger); }
+  .warn { color: var(--color-text-warning); }
+  .good { color: var(--color-text-success); }
+
+  button {
+    font: inherit;
+    font-size: var(--font-text-sm-size);
+    font-weight: 500;
+    padding: 3px 12px;
+    border-radius: var(--border-radius-sm);
+    border: 1px solid var(--color-border-primary);
+    background: var(--color-background-secondary);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+  button:hover:not(:disabled) { border-color: var(--color-text-secondary); }
+  #rescan { flex-shrink: 0; white-space: nowrap; }
+  button:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 2px; }
+  button:disabled { cursor: default; opacity: 0.55; }
+
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  #status { margin: 12px 0 0; font-size: var(--font-text-sm-size); color: var(--color-text-secondary); }
+  #status:empty { display: none; }
+  #status.error { color: var(--color-text-danger); }
+
+  /* Loading placeholders shown before the first result arrives. */
+  .skeleton {
+    display: block;
+    height: 0.9em;
+    border-radius: 4px;
+    background: var(--color-background-secondary);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 480px) {
+    .col-requested { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ---------------------------------------------------------------
+     2. MARKUP
+     A static shell. The app code below fills it in.
+     --------------------------------------------------------------- -->
+<header>
+  <div>
+    <h1 id="title">Package health</h1>
+    <p class="path" id="path">Waiting for scan_project…</p>
+  </div>
+  <button id="rescan" type="button" disabled>Scan again</button>
+</header>
+
+<dl class="summary" id="summary" hidden></dl>
+
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Package</th>
+      <th scope="col" class="col-requested">Installed</th>
+      <th scope="col">Latest</th>
+      <th scope="col">Status</th>
+      <th scope="col"><span class="visually-hidden">Action</span></th>
+    </tr>
+  </thead>
+  <tbody id="rows">
+    <tr><td colspan="5"><span class="skeleton" style="width: 60%"></span></td></tr>
+    <tr><td colspan="5"><span class="skeleton" style="width: 45%"></span></td></tr>
+    <tr><td colspan="5"><span class="skeleton" style="width: 52%"></span></td></tr>
+  </tbody>
+</table>
+
+<p id="status" role="status" aria-live="polite"></p>
+
+<script>
+// -----------------------------------------------------------------
+// 3. HOST BRIDGE
+// The dashboard runs in a sandboxed iframe inside the host (the
+// GitHub Copilot app). It talks to the host with JSON-RPC 2.0
+// messages over window.postMessage. That is all an MCP App needs.
+// -----------------------------------------------------------------
+const host = {
+  nextId: 1,
+  pending: new Map(),        // request id -> { resolve, reject }
+  handlers: new Map(),       // notification method -> handler
+
+  // Send a request and wait for the host's response.
+  request(method, params = {}) {
+    const id = this.nextId++;
+    window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  },
+
+  // Send a one-way notification.
+  notify(method, params = {}) {
+    window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+  },
+
+  // Run a handler when the host sends a notification.
+  on(method, handler) {
+    this.handlers.set(method, handler);
+  },
+
+  // Call a tool on OUR MCP server. The host forwards the call.
+  callTool(name, args) {
+    return this.request("tools/call", { name, arguments: args });
+  },
+};
+
+window.addEventListener("message", (event) => {
+  // Only accept messages from the host window that embeds us.
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (message?.jsonrpc !== "2.0") return;
+
+  // A response to one of our requests.
+  if (message.id !== undefined && host.pending.has(message.id)) {
+    const { resolve, reject } = host.pending.get(message.id);
+    host.pending.delete(message.id);
+    message.error ? reject(new Error(message.error.message)) : resolve(message.result);
+    return;
+  }
+
+  // A request from the host (for example ping or ui/resource-teardown).
+  // We have nothing to clean up, so we always answer "ok".
+  if (message.id !== undefined && message.method) {
+    window.parent.postMessage({ jsonrpc: "2.0", id: message.id, result: {} }, "*");
+    return;
+  }
+
+  // A notification from the host.
+  host.handlers.get(message.method)?.(message.params);
+});
+
+// Use the host's theme so the dashboard looks like part of the app.
+function applyHostContext(context) {
+  if (!context) return;
+  const root = document.documentElement;
+  if (context.theme) root.style.colorScheme = context.theme;
+  for (const [name, value] of Object.entries(context.styles?.variables ?? {})) {
+    if (value) root.style.setProperty(name, value);
+  }
+  if (context.styles?.css?.fonts) {
+    const style = document.createElement("style");
+    style.textContent = context.styles.css.fonts;
+    document.head.append(style);
+  }
+}
+
+// -----------------------------------------------------------------
+// 4. APP
+// -----------------------------------------------------------------
+let projectPath = null;
+let busy = false;
+
+const $ = (id) => document.getElementById(id);
+
+// The host sends the arguments the model used for scan_project.
+host.on("ui/notifications/tool-input", ({ arguments: args }) => {
+  $("path").textContent = `Scanning ${args?.projectPath ?? "project"}…`;
+});
+
+// The host sends the result of scan_project. structuredContent has the data.
+host.on("ui/notifications/tool-result", (result) => showResult(result));
+
+host.on("ui/notifications/tool-cancelled", () => setStatus("The scan was cancelled.", true));
+
+host.on("ui/notifications/host-context-changed", (context) => applyHostContext(context));
+
+function showResult(result) {
+  if (result?.isError) {
+    setStatus(result.content?.[0]?.text ?? "The scan failed.", true);
+    return;
+  }
+  const health = result?.structuredContent;
+  if (health) render(health);
+}
+
+function render(health) {
+  projectPath = health.projectPath;
+  $("title").textContent = health.projectName;
+  $("path").textContent = health.projectPath;
+  $("rescan").disabled = false;
+
+  renderSummary(health);
+  $("rows").replaceChildren(...health.packages.map(renderRow));
+
+  if (health.packages.length === 0) {
+    $("rows").innerHTML = `<tr><td colspan="5">This project has no NuGet package references.</td></tr>`;
+  }
+}
+
+function renderSummary(health) {
+  const items = health.frameworks.map((f) => {
+    const value = f.isSupported
+      ? `<span class="good">supported</span>`
+      : `<span class="bad">out of support since ${f.endOfLife}</span>` +
+        (f.recommendedFramework ? ` · move to ${f.recommendedFramework}` : "");
+    return summaryItem(f.targetFramework, value);
+  });
+
+  const outdated = health.packages.filter((p) => p.isOutdated).length;
+  const vulnerable = health.packages.filter((p) => p.isVulnerable).length;
+  items.push(summaryItem("Outdated", outdated ? `<span class="warn">${outdated}</span>` : "0"));
+  items.push(summaryItem("Vulnerable", vulnerable ? `<span class="bad">${vulnerable}</span>` : "0"));
+
+  $("summary").innerHTML = items.join("");
+  $("summary").hidden = false;
+}
+
+function summaryItem(label, valueHtml) {
+  return `<div><dt>${escapeHtml(label)}</dt><dd>${valueHtml}</dd></div>`;
+}
+
+function renderRow(pkg) {
+  const row = document.createElement("tr");
+  const isMajor = pkg.isOutdated && major(pkg.latestVersion) > major(pkg.resolvedVersion);
+
+  row.innerHTML = `
+    <td class="package">${escapeHtml(pkg.id)}</td>
+    <td class="version col-requested">${escapeHtml(pkg.resolvedVersion)}</td>
+    <td class="version">${escapeHtml(pkg.latestVersion ?? pkg.resolvedVersion)}${
+      isMajor ? `<span class="major" title="New major version. Check for breaking changes.">major</span>` : ""
+    }</td>
+    <td class="status"></td>
+    <td class="action"></td>`;
+
+  row.querySelector(".status").append(statusPill(pkg));
+
+  if (pkg.isOutdated) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Update";
+    button.setAttribute("aria-label", `Update ${pkg.id} to ${pkg.latestVersion}`);
+    button.addEventListener("click", () => updatePackage(pkg, button));
+    row.querySelector(".action").append(button);
+  }
+
+  return row;
+}
+
+function statusPill(pkg) {
+  if (pkg.isVulnerable) {
+    // Vulnerabilities link to the advisory. ui/open-link asks the host to
+    // open it, because the sandboxed iframe can't open new windows itself.
+    const advisory = pkg.vulnerabilities[0];
+    const pill = document.createElement("span");
+    pill.className = "pill danger";
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "link";
+    link.textContent = `${advisory.severity} risk`;
+    link.title = advisory.advisoryUrl;
+    link.addEventListener("click", () => host.request("ui/open-link", { url: advisory.advisoryUrl }));
+    pill.append(link);
+    return pill;
+  }
+
+  const pill = document.createElement("span");
+  pill.className = pkg.isOutdated ? "pill warn" : "pill ok";
+  pill.textContent = pkg.isOutdated ? "Outdated" : "Up to date";
+  return pill;
+}
+
+// The Update button calls update_package, an app-only tool.
+// The model can't call it. Only a person clicking this button can.
+async function updatePackage(pkg, button) {
+  if (busy) return;
+  setBusy(true);
+  button.textContent = "Updating…";
+  setStatus(`Updating ${pkg.id} to ${pkg.latestVersion}…`);
+
+  try {
+    const result = await host.callTool("update_package", {
+      projectPath,
+      packageId: pkg.id,
+      version: pkg.latestVersion,
+    });
+
+    if (result.isError) {
+      setStatus(result.content?.[0]?.text ?? `Could not update ${pkg.id}.`, true);
+      button.textContent = "Update";
+    } else {
+      render(result.structuredContent);
+      setStatus(`Updated ${pkg.id} to ${pkg.latestVersion}.`);
+    }
+  } catch (error) {
+    setStatus(`Could not update ${pkg.id}: ${error.message}`, true);
+    button.textContent = "Update";
+  } finally {
+    setBusy(false);
+  }
+}
+
+// "Scan again" calls scan_project directly. Tools that the model can
+// call are also callable from the app unless they are model-only.
+$("rescan").addEventListener("click", async () => {
+  if (busy || !projectPath) return;
+  setBusy(true);
+  setStatus("Scanning…");
+  try {
+    const result = await host.callTool("scan_project", { projectPath });
+    showResult(result);
+    if (!result.isError) setStatus("Scan complete.");
+  } catch (error) {
+    setStatus(`Scan failed: ${error.message}`, true);
+  } finally {
+    setBusy(false);
+  }
+});
+
+function setBusy(value) {
+  busy = value;
+  document.querySelectorAll("button:not(.link)").forEach((b) => (b.disabled = value));
+}
+
+function setStatus(text, isError = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("error", isError);
+}
+
+function major(version) {
+  return parseInt(String(version).split(".")[0], 10) || 0;
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = String(text);
+  return div.innerHTML;
+}
+
+// -----------------------------------------------------------------
+// 5. START
+// Handshake: ui/initialize -> apply theme -> ui/notifications/initialized.
+// The host sends nothing to us until it gets "initialized".
+// -----------------------------------------------------------------
+(async () => {
+  const init = await host.request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "Package health dashboard", version: "0.1.0" },
+    appCapabilities: {},
+  });
+  applyHostContext(init?.hostContext);
+  host.notify("ui/notifications/initialized");
+
+  // Tell the host how tall we are, so it can size the iframe.
+  new ResizeObserver(() => {
+    host.notify("ui/notifications/size-changed", {
+      width: Math.ceil(document.body.getBoundingClientRect().width),
+      height: Math.ceil(document.body.getBoundingClientRect().height),
+    });
+  }).observe(document.body);
+})();
+</script>
+</body>
+</html>

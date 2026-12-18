@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- MCP Apps support in the C# SDK is experimental. -->
+    <NoWarn>$(NoWarn);MCPEXP003</NoWarn>
+
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Ui\dashboard.html" LogicalName="PackageHealth.Mcp.Ui.dashboard.html" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Apps" Version="2.4.1" />
+  </ItemGroup>
+
+</Project>
